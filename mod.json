@@ -139,10 +139,11 @@
       "default": "4:3",
       "options": [
         "4:3",
-        "16:9"
+        "16:9",
+        "Native 2x"
       ],
       "live": true,
-      "help": "16:9 fills the whole width, for a camera that sends 16:9 and looks squeezed in 4:3. The picture starts again a second or two later."
+      "help": "4:3 fills 1440x1080; 16:9 fills the whole width for a wide camera. Native 2x centres 1280x960 with doubled pixels across and exact 2x NTSC height (4:3 on PAL), keeping the OSD crisp. The picture starts again a second or two later."
     },
     "hud_side": {
       "type": "enum",
