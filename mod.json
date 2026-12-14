@@ -140,10 +140,11 @@
       "default": "4:3",
       "options": [
         "4:3",
-        "16:9"
+        "16:9",
+        "Native 2x"
       ],
       "live": true,
-      "help": "16:9 fills the whole width, for a camera that sends 16:9 and looks squeezed in 4:3. The picture starts again a second or two later."
+      "help": "4:3 fills 1440x1080; 16:9 fills the whole width for a wide camera. Native 2x centres 1280x960 with doubled pixels across and exact 2x NTSC height (4:3 on PAL), keeping the OSD crisp. The picture starts again a second or two later."
     },
     "hud_side": {
       "type": "enum",
@@ -233,9 +234,9 @@
     "search_on_open": {
       "type": "bool",
       "label": "Search on open",
-      "default": true,
+      "default": false,
       "live": true,
-      "help": "In analog mode, opening the channel list searches the band by itself when the last search is old or found no video. Never while a picture is on air, and a search stops the picture. In O4 mode only the very first entry searches."
+      "help": "Off by default: the channel matrix opens right away on your last channel so you can tune immediately or pick any channel. When on, opening in analog mode searches automatically if the last scan is old or found no video (never over a live picture)."
     },
     "cp_offload": {
       "type": "bool",
