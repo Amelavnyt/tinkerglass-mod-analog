@@ -374,6 +374,9 @@ int main(void)
         CHECK(F_GET(F.armed) && F_GET(F.t1), "a stop while the worker looks is no new recording");
         D.state = RECORDING; retime_step(D.manager);
         CHECK(F_GET(F.armed), "nor is a recorder that still says so after it");
+        F_SET(F.t1, F_GET(F.t1) - 2000000000LL); retime_step(D.manager);
+        CHECK(!F_GET(F.armed), "but one of DJI's own is, which began after it: its file is not ours to change");
+        F_SET(F.t1, 0); F_SET(F.armed, 1); D.state = RECORDING; record_press(BY_QUICK_BAR, 0);
         D.state = IDLE; record_press(BY_QUICK_BAR, 0); D.state = RECORDING; retime_step(D.manager);
         CHECK(!F_GET(F.armed), "a new one before the files got their times: left as they are");
         D.state = IDLE; record_step(1, ntsc_on); record_step(1, ntsc_on);

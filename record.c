@@ -357,11 +357,12 @@ static int retime(double wall)
 
 static void retime_step(void *rm)
 {
+    const int64_t t0 = F_GET(F.t0), t1 = F_GET(F.t1);    /* before the state: a stop may come in between */
     const int s = state_of(rm);
-    const int64_t t = now_ns(CLOCK_MONOTONIC), t0 = F_GET(F.t0), t1 = F_GET(F.t1);
-    /* another began before these got their times: theirs are mixed, leave both. t1 does not say so: a stop may have come
-     * after the state was read */
-    if (s == RECORDING && F_GET(F.again)) {
+    const int64_t t = now_ns(CLOCK_MONOTONIC);
+    /* another began before these got their times: theirs are mixed, leave both. One of ours says so; one of DJI's own, after
+     * analog, is what still records a second after our stop */
+    if (s == RECORDING && (F_GET(F.again) || (t1 && t - t1 > 1000000000LL))) {
         TG_LOG(H, TG_INFO, "recording: a new one began first: times left as they are");
         F_SET(F.armed, 0);
         return;
