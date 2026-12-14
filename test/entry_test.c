@@ -56,9 +56,20 @@ int capture_full(int on)
 static void *rec_get(void) { return D.manager; }
 static int rec_start(void *rm) { (void)rm; D.full_at_start = D.full; if (!D.start_fails && !D.start_slow) D.state = STARTING; return D.start_fails; }
 static int rec_stop(void *rm) { (void)rm; D.state = STOPPING; return 0; }
-static int rec_state(void *rm) { (void)rm; return D.state; }
+static void (*g_meanwhile)(void);        /* another thread, right after the state was read */
+static int rec_state(void *rm)
+{
+    (void)rm;
+    const int s = D.state;
+    void (*const f)(void) = g_meanwhile;
+    g_meanwhile = NULL;
+    if (f) f();
+    return s;
+}
 static int rec_get_param(void *h, rec_param_t *p) { (void)h; p->fps_num = D.num; p->fps_den = D.den; return 0; }
 static int rec_set_param(void *h, rec_param_t *p) { (void)h; if (!D.set_fails) { D.num = p->fps_num; D.den = p->fps_den; } return D.set_fails; }
+
+static void stops_and_is_pressed(void) { D.state = 1 /* IDLE */; D.start_slow = 1; record_press(0, 0); }
 
 static int logged, g_warned;
 static void count_log(char level, const char *mod, const char *fmt, ...) { (void)mod; (void)fmt; logged++; g_warned += level == TG_WARN; }
@@ -349,6 +360,12 @@ int main(void)
         record_step(1, "state=paused\n"); record_press(BY_QUICK_BAR, 0);
         CHECK(D.state == STARTING && !D.full_at_start, "the standard not known: every second field");
         record_step(1, ntsc_on); D.state = IDLE; record_step(1, ntsc_on);
+
+        record_press(BY_QUICK_BAR, 0); record_step(1, ntsc_on); record_press(BY_QUICK_BAR, 0);
+        g_meanwhile = stops_and_is_pressed; record_step(1, ntsc_on);    /* the worker saw STOPPING, then came a new start */
+        CHECK(D.full && is_ntsc(D.num, D.den) && F_GET(F.pending), "a start while the worker looks at the stop before it keeps every field and its rate");
+        D.start_slow = 0; D.state = RECORDING; record_step(1, ntsc_on); D.state = IDLE; record_step(1, ntsc_on);
+        CHECK(!D.full && !F_GET(F.pending), "and gives them back after");
 
         D.start_fails = -1; record_press(BY_QUICK_BAR, 0);
         CHECK(D.full, "a start that fails");

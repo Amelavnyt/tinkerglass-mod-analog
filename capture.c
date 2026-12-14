@@ -99,7 +99,7 @@ int capture_full(int on)
     snprintf(path, sizeof path, "/proc/%d/mem", (int)pid);
     const int fd = open(path, O_RDWR | O_CLOEXEC);
     if (fd < 0) return CAPTURE_LATER;
-    uint32_t w[(LOOP_END - LOOP_AT) / 4];
+    uint32_t w[(LOOP_END - LOOP_AT) / 4] = { 0 };
     int r = pread(fd, w, sizeof w, (off_t)at) == (ssize_t)sizeof w ? CAPTURE_OK : CAPTURE_LATER;
     const uint32_t was = w[(WAIT_AT - LOOP_AT) / 4], want = on ? WAIT_NOT : WAIT_DJI;
     for (unsigned i = 0; i < sizeof LOOP / sizeof *LOOP && !r; i++)

@@ -118,7 +118,7 @@ static int note_read(uint32_t *num, uint32_t *den)
     const int ok = fscanf(f, "%u %u %63s", &n, &d, was) == 3 && n && d;
     fclose(f);
     boot_id(boot, sizeof boot);
-    if (!ok || strcmp(was, boot)) return 0;
+    if (!ok || boot[0] == '?' || strcmp(was, boot)) return 0;
     *num = n; *den = d;
     return 1;
 }
@@ -228,10 +228,12 @@ int record_runs(void) { int s = state(); return s == STARTING || s == RECORDING;
 static void rate_step(void *rm)
 {
     if (P.pause > 0) { P.pause--; return; }
-    const int s = state_of(rm);         /* read before the lock: an IDLE seen early never clears a press's pending */
+    /* in this order and before the lock: a state seen before a press, or an IDLE seen early, never clears its pending */
+    const int64_t before = F_GET(F.pending);
+    const int s = state_of(rm);
     pthread_mutex_lock(&g_rate);
     const int64_t pending = F_GET(F.pending);
-    if (pending && (s != IDLE || now_ns(CLOCK_MONOTONIC) - pending > TG_RECORD_SETTLE_MS * 1000000LL)) F_SET(F.pending, 0);
+    if (pending && pending == before && (s != IDLE || now_ns(CLOCK_MONOTONIC) - pending > TG_RECORD_SETTLE_MS * 1000000LL)) F_SET(F.pending, 0);
     if (!rate_change(rm, 0, 0, s == IDLE, F_GET(F.pending) != 0)) P.fails = 0;
     else if (++P.fails >= RATE_TRIES) {         /* each call is read back first: one that did not take counts */
         TG_LOG(H, TG_WARN, "recording: the frame rate does not change; again in %d s", RATE_PAUSE / 4);
