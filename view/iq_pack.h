@@ -30,6 +30,10 @@
 #include <stdint.h>
 #endif
 
+/* What the hook answers a ping with: which requests it knows. 0: those before the fields in a stream request (headband.h),
+ * which it would take for a frame count. A reader that finds another number has the radio loaded anew */
+#define IQP_PROTO        1u
+
 #define IQP_MAGIC        0x31505149u   /* "IQP1" little-endian: start of every frame */
 #define IQP_FMT_PHASE8   1u
 #define IQP_FMT_IQ44     2u

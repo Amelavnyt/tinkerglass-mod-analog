@@ -623,6 +623,7 @@ static struct {
     uint32_t armed, base, cps16;    /* a look is due; core cycles in 16 samples */
     uint32_t due, room, due_pos;    /* when, how long it may wait (cycles), and where in the stream that is */
     uint32_t next;              /* not before this position */
+    uint32_t stale;             /* requests that may still carry positions of the ring before this one */
     hb_marks_t m;
     uint32_t looked, used; int32_t gain;    /* for the next frame's report */
 } g_hb;
@@ -972,7 +973,8 @@ COLD static void hb_arm(uint32_t base, uint32_t wr_pos, uint32_t now, uint32_t m
 COLD static void hb_take(uint32_t t0)
 {
     g_hb.armed = 0u;
-    if (t0 - g_hb.due > g_hb.room) return;              /* the task was elsewhere: this field goes by */
+    /* the task was elsewhere, or a tune let the search go: this field goes by */
+    if (t0 - g_hb.due > g_hb.room || REG32(L1C_SEARCH_BR) != L1C_SEARCH_HOLD) return;
     const uint32_t side = g_hb.side ^= 1u, step = 4u * g_pk_stride;
     for (uint32_t s = 0; s < HB_SIDES; s++) hb_found(&g_hb.h, (int)s, hb_pin(s));
     const uint32_t on = g_hb.h.on[side], pos = g_hb.due_pos + ((t0 - g_hb.due) / g_hb.cps16 << 4);
@@ -1385,11 +1387,16 @@ COLD static void run_iq_stream_packed(void *dev, uint32_t a0, uint32_t a1, uint3
         g_pk_stride = stride;
         g_pk_gw.valid = 0u;
         g_pk_gw.pend_ms = 0u;
+        g_hb.stale = 2u;        /* this one, and the one sent ahead before its answer was read */
     } else if (flags & IQP_F_HOLD) {
         search_hold(0u);        /* a tune between two chunks released it */
     }
     g_pk_armed = 1u;
     g_hb.len16 = cp_on ? a0 >> 16 : HB_NONE;
+    if (g_hb.stale) {
+        g_hb.stale--;
+        if (g_hb.len16 != HB_HOME && g_hb.len16 != HB_FREE) g_hb.len16 = HB_NONE;
+    }
     g_hb.at = hb_at(a1, g_hb.pos);
     const uint32_t spms = g_pk_sub / (4u * stride);         /* samples per millisecond */
 
@@ -1447,7 +1454,8 @@ COLD static void run_iq_stream_packed(void *dev, uint32_t a0, uint32_t a1, uint3
         /* Only now: a change takes effect up to 2 ms ahead of the writer, and with all but 2 ms of the ring unread (6 ms at
          * bw=4, 2 ms at bw=5) that would be a whole lap ahead of the reader */
         if (g_pk_ant.on && avail + 2u * g_pk_sub <= PK_RING_LEN) pk_antenna_watch(wr - PK_RING_BASE, g_pk_sub, PK_RING_LEN);
-        if (cp_on && !g_hb.armed && !g_pk_gw.open && !g_pk_gw.pend_ms) hb_arm(base, g_hb.pos + avail / (4u * stride), now, g_pk_gw.cpt);
+        if (g_pk_gw.open || g_pk_gw.pend_ms) g_hb.armed = 0u;       /* a pause: the look would come at the wrong place */
+        else if (cp_on && !g_hb.armed) hb_arm(base, g_hb.pos + avail / (4u * stride), now, g_pk_gw.cpt);
         hb_tick();
         /* A receiver pause lies ahead: the frame that reaches it ends there, and the next
          * one says how many samples the pause swallowed. While the pause is still being
@@ -1874,7 +1882,7 @@ COLD static void odji_sdr_task(void *arg)
             info[5] = REG32(0x5200c000u);
             info[6] = base;
             info[7] = g_usb_wide;
-            send_rsp(opened, CMD_PING, 0u, info, sizeof(info));
+            send_rsp(opened, CMD_PING, IQP_PROTO, info, sizeof(info));
             break;
         }
         case CMD_READ_MEM: {

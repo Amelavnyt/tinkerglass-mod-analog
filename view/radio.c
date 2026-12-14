@@ -135,11 +135,13 @@ static int attach(int quiet) {
     }
     closedir(dir);
     const char *why = "not on USB";
+    uint32_t proto = 0;
     if (path[0] && (R.fd = open(path, O_RDWR | O_CLOEXEC)) < 0) why = strerror(errno);
     if (R.fd >= 0) {
         unsigned iface = IFACE;
         if (endpoints() < 0 || ioctl(R.fd, USBDEVFS_CLAIMINTERFACE, &iface) < 0) why = "its interface is taken";
-        else if (command(CMD_PING, 0, NULL) < 0) why = "the receive hook does not answer";
+        else if (command(CMD_PING, 0, &proto) < 0) why = "the receive hook does not answer";
+        else if (proto != IQP_PROTO) why = "the receive hook is another version's";
         else return 0;
         close(R.fd);
         R.fd = -1;
