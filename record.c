@@ -195,6 +195,7 @@ static volatile int g_ours;             /* started while analog */
 static struct {
     int armed;                          /* a recording of ours whose files are to be retimed */
     int seen;                           /* it was RECORDING */
+    int again;                          /* another start of ours came before its files were */
     int64_t t0, t1, real0;              /* monotonic start and stop in ns, t1 0: not stopped by us; start in s */
     int64_t pending;                    /* a start of ours not yet seen by the worker: when (monotonic ns), 0 none */
     int standard;                       /* RECORD_NTSC, RECORD_PAL or 0, from the worker */
@@ -279,9 +280,10 @@ int record_press(int trigger, int long_press)
     if (r == 0) g_ours = want;
     /* a start that never began recording is replaced; one whose files wait for their times is not */
     if (r == 0 && want && (!F_GET(F.armed) || (!F_GET(F.seen) && !F_GET(F.t1)))) {
-        F_SET(F.seen, 0); F_SET(F.t1, 0); F_SET(F.t0, now_ns(CLOCK_MONOTONIC)); F_SET(F.real0, now_ns(CLOCK_REALTIME) / 1000000000);
+        F_SET(F.again, 0); F_SET(F.seen, 0); F_SET(F.t1, 0); F_SET(F.t0, now_ns(CLOCK_MONOTONIC)); F_SET(F.real0, now_ns(CLOCK_REALTIME) / 1000000000);
         F_SET(F.armed, 1);
-    } else if (r == 0 && !want) F_SET(F.t1, now_ns(CLOCK_MONOTONIC));
+    } else if (r == 0 && want) F_SET(F.again, 1);
+    else if (r == 0) F_SET(F.t1, now_ns(CLOCK_MONOTONIC));
     TG_LOG(H, r ? TG_WARN : TG_INFO, "recording: %s (trigger %d, was %d): %d", want ? "start" : "stop", trigger, s, r);
     return 1;
 }
@@ -357,7 +359,9 @@ static void retime_step(void *rm)
 {
     const int s = state_of(rm);
     const int64_t t = now_ns(CLOCK_MONOTONIC), t0 = F_GET(F.t0), t1 = F_GET(F.t1);
-    if (s == RECORDING && t1) {         /* another began before these got their times: theirs are mixed, leave both */
+    /* another began before these got their times: theirs are mixed, leave both. t1 does not say so: a stop may have come
+     * after the state was read */
+    if (s == RECORDING && F_GET(F.again)) {
         TG_LOG(H, TG_INFO, "recording: a new one began first: times left as they are");
         F_SET(F.armed, 0);
         return;

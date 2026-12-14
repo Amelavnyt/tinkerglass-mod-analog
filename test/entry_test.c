@@ -71,6 +71,8 @@ static int rec_set_param(void *h, rec_param_t *p) { (void)h; if (!D.set_fails) {
 
 static void stops_and_is_pressed(void) { D.state = 1 /* IDLE */; D.start_slow = 1; record_press(0, 0); }
 
+static void is_stopped(void) { record_press(0, 0); }
+
 static int logged, g_warned;
 static void count_log(char level, const char *mod, const char *fmt, ...) { (void)mod; (void)fmt; logged++; g_warned += level == TG_WARN; }
 
@@ -366,6 +368,15 @@ int main(void)
         CHECK(D.full && is_ntsc(D.num, D.den) && F_GET(F.pending), "a start while the worker looks at the stop before it keeps every field and its rate");
         D.start_slow = 0; D.state = RECORDING; record_step(1, ntsc_on); D.state = IDLE; record_step(1, ntsc_on);
         CHECK(!D.full && !F_GET(F.pending), "and gives them back after");
+
+        F_SET(F.armed, 0); record_press(BY_QUICK_BAR, 0); D.state = RECORDING; record_step(1, ntsc_on);
+        g_meanwhile = is_stopped; retime_step(D.manager);       /* the stop came while the worker looked */
+        CHECK(F_GET(F.armed) && F_GET(F.t1), "a stop while the worker looks is no new recording");
+        D.state = RECORDING; retime_step(D.manager);
+        CHECK(F_GET(F.armed), "nor is a recorder that still says so after it");
+        D.state = IDLE; record_press(BY_QUICK_BAR, 0); D.state = RECORDING; retime_step(D.manager);
+        CHECK(!F_GET(F.armed), "a new one before the files got their times: left as they are");
+        D.state = IDLE; record_step(1, ntsc_on); record_step(1, ntsc_on);
 
         D.start_fails = -1; record_press(BY_QUICK_BAR, 0);
         CHECK(D.full, "a start that fails");
