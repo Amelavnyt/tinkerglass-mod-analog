@@ -253,7 +253,7 @@ int main(void)
     CHECK(record_period(300, 8090, ntsc) == 0, "a tenth of the frames lost: left as DJI stamped them");
     CHECK(record_period(100, 3000, 0) == 0 && record_period(0, 3000, ntsc) == 0, "nothing known");
 
-    /* ---- which files are this recording's: written since it began, after the last one retimed ---- */
+    /* ---- which files are this recording's: after the last one before it, or written since it began ---- */
     {
         char root[] = "/tmp/rec-XXXXXX", dir[128], f[192], paths[REC_FILES_MAX][560], names[REC_FILES_MAX][64];
         CHECK(mkdtemp(root) != NULL, "a DCIM");
@@ -272,6 +272,22 @@ int main(void)
         snprintf(g_last, sizeof g_last, "100MEDIA/DJI_0002.MOV");    /* 0002 retimed just now: its mtime is new again */
         n = ours(paths, names, start);
         CHECK(n == 1 && !strcmp(names[0], "100MEDIA/DJI_0003.MOV"), "a quick second recording: only its own file");
+        /* goggles whose clock went back when they were switched on: the files of before are newer than the recording's */
+        g_last[0] = 0; D.state = IDLE; F_SET(F.pending, 0); F_SET(F.armed, 0);
+        newest_step(D.manager, 1);
+        CHECK(!strcmp(g_last, "100MEDIA/DJI_0003.MOV"), "the last file before a recording");
+        snprintf(f, sizeof f, "%s/DJI_0004.MOV", dir);
+        FILE *mine = fopen(f, "w"); if (mine) fclose(mine);
+        const struct timespec back[2] = { { start - 1600, 0 }, { start - 1600, 0 } };
+        utimensat(AT_FDCWD, f, back, 0);
+        n = ours(paths, names, start - 1610);
+        CHECK(n == 1 && !strcmp(names[0], "100MEDIA/DJI_0004.MOV"), "only the recording's own file, whatever the others' times");
+        F_SET(F.armed, 1); newest_step(D.manager, 1);
+        CHECK(!strcmp(g_last, "100MEDIA/DJI_0003.MOV"), "not looked for while its times are still to be put right");
+        F_SET(F.armed, 0); F_SET(F.pending, 1); newest_step(D.manager, 1);
+        CHECK(!strcmp(g_last, "100MEDIA/DJI_0003.MOV"), "nor while one starts");
+        F_SET(F.pending, 0); newest_step(D.manager, 1);
+        CHECK(!strcmp(g_last, "100MEDIA/DJI_0004.MOV"), "and at once when all is quiet");
         g_last[0] = 0;
         for (int i = 4; i <= 4 + REC_FILES_MAX; i++) {
             snprintf(f, sizeof f, "%s/DJI_%04d.MOV", dir, i);

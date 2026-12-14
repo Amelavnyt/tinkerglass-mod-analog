@@ -191,6 +191,7 @@ static volatile int g_ours;             /* started while analog */
 #define REC_FIELD_NTSC (1001 / 60000.0)
 #define REC_FIELD_PAL  (1 / 50.0)
 #define REC_FILES_MAX  8
+#define REC_LOOK       20               /* rounds (5 s) */
 /* Written by the thread of a press and the worker: one word each */
 static struct {
     int armed;                          /* a recording of ours whose files are to be retimed */
@@ -201,7 +202,7 @@ static struct {
     int standard;                       /* RECORD_NTSC, RECORD_PAL or 0, from the worker */
 } F;
 static double g_field;                  /* worker only */
-static char g_last[64];                 /* worker only: the last file retimed (or left as it was) */
+static char g_last[64];                 /* worker only: the last file that is not the next recording's */
 static const char *g_dcim = TG_RECORD_DCIM;
 
 static int64_t now_ns(clockid_t c) { struct timespec t; clock_gettime(c, &t); return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec; }
@@ -297,8 +298,48 @@ void _ZN11GlassCoolie27handleRecordCaptureKeyEventEbh(void *self, _Bool long_pre
     if (!record_press(trigger, long_press) && real) real(self, long_press, trigger);
 }
 
-/* DJI's files of this recording: written since it began (mtime a second early: the file system's grain), named after
- * the last one retimed, which its own rewrite made new again. -1: more than we take */
+static int is_file(const char *dir, const char *name)
+{
+    const size_t l = strlen(name), lp = strlen(TG_RECORD_PREFIX), ls = strlen(TG_RECORD_SUFFIX);
+    return l > lp + ls && l <= 39 && strlen(dir) <= 23 && !strncmp(name, TG_RECORD_PREFIX, lp) && !strcmp(name + l - ls, TG_RECORD_SUFFIX);
+}
+
+/* The last file on the card by name, while nothing records: what comes after it is the next recording's. Not by the
+ * time: the goggles' clock goes back when they are switched on (seen: by 27 min), and the files of the time before are
+ * then newer than those of now */
+static void newest(char last[64])
+{
+    DIR *top = opendir(g_dcim);
+    struct dirent *d, *e;
+    while (top && (d = readdir(top))) {
+        if (d->d_name[0] == '.') continue;
+        char dir[288], name[64];
+        snprintf(dir, sizeof dir, "%.200s/%.80s", g_dcim, d->d_name);
+        DIR *sub = opendir(dir);
+        while (sub && (e = readdir(sub))) {
+            if (!is_file(d->d_name, e->d_name)) continue;
+            snprintf(name, sizeof name, "%.23s/%.39s", d->d_name, e->d_name);
+            if (strcmp(name, last) > 0) memcpy(last, name, sizeof name);
+        }
+        if (sub) closedir(sub);
+    }
+    if (top) closedir(top);
+}
+
+static int quiet(void *rm) { return !F_GET(F.armed) && !F_GET(F.pending) && state_of(rm) == IDLE; }
+static void newest_step(void *rm, int analog)
+{
+    static int wait;                    /* now and then: the card may be another one */
+    if (!analog || !quiet(rm)) { wait = 0; return; }
+    if (wait-- > 0) return;
+    wait = REC_LOOK;
+    char last[64] = "";
+    newest(last);
+    if (last[0] && quiet(rm)) memcpy(g_last, last, sizeof g_last);      /* else a press came meanwhile: it may be in it */
+}
+
+/* DJI's files of this recording: named after the last one before it (newest_step); where that is not known, written since
+ * it began (mtime a second early: the file system's grain). -1: more than we take */
 static int ours(char paths[][560], char names[][64], time_t from)
 {
     int n = 0;
@@ -310,14 +351,12 @@ static int ours(char paths[][560], char names[][64], time_t from)
         snprintf(dir, sizeof dir, "%.200s/%.80s", g_dcim, d->d_name);
         DIR *sub = opendir(dir);
         while (sub && n >= 0 && (e = readdir(sub))) {
-            const size_t l = strlen(e->d_name), lp = strlen(TG_RECORD_PREFIX), ls = strlen(TG_RECORD_SUFFIX);
             char path[560], name[64];
             struct stat st;
-            if (l <= lp + ls || l > 39 || strlen(d->d_name) > 23 || strncmp(e->d_name, TG_RECORD_PREFIX, lp) ||
-                strcmp(e->d_name + l - ls, TG_RECORD_SUFFIX)) continue;
+            if (!is_file(d->d_name, e->d_name)) continue;
             snprintf(name, sizeof name, "%.23s/%.39s", d->d_name, e->d_name);
             snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
-            if (stat(path, &st) || !S_ISREG(st.st_mode) || st.st_mtime < from - 1 || (g_last[0] && strcmp(name, g_last) <= 0)) continue;
+            if (stat(path, &st) || !S_ISREG(st.st_mode) || (g_last[0] ? strcmp(name, g_last) <= 0 : st.st_mtime < from - 1)) continue;
             if (n == REC_FILES_MAX) { n = -1; break; }
             memcpy(paths[n], path, sizeof path); memcpy(names[n], name, sizeof name); n++;
         }
@@ -390,6 +429,7 @@ void record_step(int analog, const char *status)
     if (rm) rate_step(rm);
     capture_step(rm, analog);
     if (rm && F_GET(F.armed)) retime_step(rm);
+    newest_step(rm, analog);
     if (analog || !g_ours) return;
     g_ours = 0;
     if (!record_runs()) return;
