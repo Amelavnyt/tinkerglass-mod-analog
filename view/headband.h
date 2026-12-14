@@ -42,6 +42,10 @@ static inline uint32_t hb_at(uint32_t a1, uint32_t now)
     return now + (uint32_t)((int32_t)((((a1 >> 8) << 4) - now) << 4) >> 4);
 }
 
+/* Samples until `next`, the first position a look may have again; 0: it has passed. After 140 s without a look it seems to
+ * lie ahead once more: no look is ever put off by so much */
+static inline uint32_t hb_later(uint32_t next, uint32_t now) { return next - now <= 2u * HB_FREE_N ? next - now : 0u; }
+
 /* Samples from `now` until the next look may begin, and in *room how many are left then. HB_NEVER: not known */
 HB_FN uint32_t hb_wait(uint32_t now, uint32_t at, uint32_t len16, uint32_t *room)
 {

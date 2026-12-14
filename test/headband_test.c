@@ -154,6 +154,14 @@ static void marking(void) {
     }
 }
 
+/* No look for longer than a position can tell ahead from behind (140 s): the next one is due at once, not in 140 s more */
+static void waiting(void) {
+    const uint32_t next = 5000000u;
+    CHECK(hb_later(next, next - HB_FREE_N) == HB_FREE_N && hb_later(next, next) == 0 && hb_later(next, next + 1u) == 0);
+    for (uint32_t k = 1; k < 64; k++) CHECK(hb_later(next, next + k * (1u << 26) - HB_FREE_N / 2u) == 0);
+    CHECK(hb_later(1000u, 1000u - HB_FREE_N) == HB_FREE_N);         /* over the end of the count */
+}
+
 static void reporting(void) {
     const hb_t h = { { 0 }, { 0 }, { 1, 0 } };
     hb_report_t r = hb_report(hb_word1(&h, 1, 1, 0) | 0xabcdefu, hb_word2(-2048) | 0x123456u);
@@ -170,6 +178,7 @@ int main(void) {
     choosing();
     timing();
     marking();
+    waiting();
     reporting();
     if (fails) return 1;
     puts("headband: ok");

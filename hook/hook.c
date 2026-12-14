@@ -636,11 +636,12 @@ static void hb_switch(uint32_t side, uint32_t on)
     __asm__ volatile("dsb sy" ::: "memory");
 }
 
-/* A new stream: on the fold-outs, as the radio's own windows are */
+/* A new stream: on the fold-outs, as the radio's own windows are. While the search runs the L1 core writes that word */
 COLD static void hb_reset(void)
 {
+    const uint32_t held = REG32(L1C_SEARCH_BR) == L1C_SEARCH_HOLD;
     for (uint32_t s = 0; s < HB_SIDES; s++) {
-        hb_switch(s, 0u);
+        if (held) hb_switch(s, 0u);
         g_hb.h.avg[s] = 0; g_hb.h.n[s] = 0u; g_hb.h.on[s] = 0u;
     }
     g_hb.pos = g_hb.next = 0u;
@@ -955,7 +956,7 @@ COLD static void hb_arm(uint32_t base, uint32_t wr_pos, uint32_t now, uint32_t m
         }
         return;
     }
-    const uint32_t later = (int32_t)(g_hb.next - wr_pos) > 0 ? g_hb.next - wr_pos : 0u;
+    const uint32_t later = hb_later(g_hb.next, wr_pos);
     uint32_t room;
     const uint32_t w = hb_wait(wr_pos + later, g_hb.at, g_hb.len16, &room);
     if (w == HB_NEVER) return;
@@ -1135,6 +1136,7 @@ COLD static void pk_start(uint32_t base, uint32_t ant_mask, uint32_t flags)
         for (uint32_t i = 0; i < (bw == 5u ? 60u : 20u); i++) { VTASK_DELAY(1); win_watch(); }
     }
     if (flags & IQP_F_HOLD) search_hold(600u);
+    hb_reset();                 /* the search may have left them on the headband */
     pk_ring_arm(base, ant_mask);
 }
 
