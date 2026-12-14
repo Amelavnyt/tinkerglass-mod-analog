@@ -111,7 +111,9 @@ static void pace_now(void) {
     pthread_mutex_lock(&G.mu);
     pace_set(&G.p);
     G.on = ok; G.sets += (unsigned)tries;
+    if (!ok) G.p.trim = G.p.clock = 0;
     pthread_mutex_unlock(&G.mu);
+    if (!ok) trim_set(0);               /* whole fields from now on: nothing moves the clock any more */
     fprintf(stderr, "panel: %dx%d, %.2f Hz, after %d tries, off by %.1f ms (at first %.1f), camera to slow down by %.1f ppm%s\n", h, v, 1e6 / T, tries, missed / 1e3, first / 1e3, warm * 1e6, ok ? "" : ", failed");
 }
 

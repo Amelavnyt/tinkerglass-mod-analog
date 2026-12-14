@@ -294,7 +294,7 @@ int service(const char *dir, const char *self, const char *hook, volatile int *s
     }
     if (taken) gfsk_back();             /* first: it takes no time, and tgd may not leave us any */
     finish(child);
-    clock_back();                       /* digital gets the panel's clock as it was, whatever became of the picture */
+    if (taken) clock_back();            /* digital gets the panel's clock as it was, whatever became of the picture */
     if (taken && unfit && access(F.flying, F_OK) == 0) say("the radio is put back once the aircraft is disarmed");    /* entry.c sees to it */
     else if (taken) {
         say(rc ? "giving up, back to digital" : "back to digital");

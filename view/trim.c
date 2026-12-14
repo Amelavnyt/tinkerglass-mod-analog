@@ -50,7 +50,8 @@ int trim_open(void) {
     /* its own rate is the device tree's, whatever a run that was killed left in F */
     const double own = N && P1 && P2 ? (double)rate * N * P1 * P2 / tcxo - M : -1;
     const double now = N && P1 && P2 ? (double)tcxo * (M + f / 16777216.0) / N / P1 / P2 : 0;
-    if (!(a & FRACTION_ON) || own < 0.01 || own > 0.99 || fabs(now / rate - 1) > 2 * TRIM_MOST * 1e-6) {
+    const double span = (M + own) * TRIM_MOST * 1e-6;       /* M stays as it is over the whole range */
+    if (!(a & FRACTION_ON) || own < span || own > 1 - span || fabs(now / rate - 1) > 2 * TRIM_MOST * 1e-6) {
         fprintf(stderr, "trim: the PLL reads %08x %08x, not %u Hz: left alone\n", a, r[2], rate);
         munmap(m, reg[1]);
         return -1;
@@ -64,7 +65,8 @@ void trim_set(double ppm) {
     if (!T.reg || !(fabs(ppm) <= TRIM_MOST)) return;
     const double f = ((T.whole + T.own) * (1 + ppm * 1e-6) - T.whole) * 16777216.0;
     if (f < 0 || f >= 16777215.5) return;
-    T.reg[2] = (T.reg[2] & 0xff000000u) | (uint32_t)lround(f);
+    const uint32_t was = T.reg[2], is = (was & 0xff000000u) | (uint32_t)lround(f);
+    if (is != was) T.reg[2] = is;
 }
 
 void trim_close(void) {

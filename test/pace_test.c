@@ -222,6 +222,15 @@ int main(void) {
         pace_set(&p);
         for (int i = 0; i < 200; i++) { p.ahead = PACE_AHEAD + 5000; p.middle = p.ahead + p.gap; pace_follow(&p); }
         CHECK(p.trim == PACE_TRIM && fabs(p.learnt) < 1, "at the end of the range: %.1f ppm, %.1f learnt", p.trim, p.learnt);
+        for (int s = -1; s <= 1; s += 2) {      /* too much was learnt: that is undone also while the clock is at its end */
+            p.learnt = s * (PACE_TRIM + 30);
+            for (int i = 0; i < 10; i++) { p.ahead = PACE_AHEAD - s * 50; p.middle = p.ahead + p.gap; pace_follow(&p); }
+            CHECK(fabs(p.trim) == PACE_TRIM && fabs(p.learnt) < PACE_TRIM + 30 - 0.3, "%.1f ppm stay learnt", p.learnt);
+        }
+        p.sets = PACE_SETS;                     /* given up: nothing follows the camera, the clock goes back */
+        p.vsync = 1e6; p.looks = 0; p.n = 0; p.due = 0;
+        for (int i = 0; i < PACE_FIELDS * PACE_LOOKS; i++) { p.now = -PACE_AHEAD; pace_end(&p); }
+        CHECK(p.off && p.trim == 0, "given up: off %d, the clock wanted at %.1f ppm", p.off, p.trim);
         p.learnt = PACE_TRIM - 5;
         p.field = NTSC * (1 - 15e-6);           /* the timing set is now 15 ppm too long */
         pace_set(&p);

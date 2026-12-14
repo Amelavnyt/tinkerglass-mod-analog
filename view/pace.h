@@ -118,7 +118,7 @@ static inline void pace_timing(const pace_t *p, int *h, int *v) {
         /* with a clock that follows, the rows' time counts: what the panel's differs by, the lower rows wait longer */
         for (double k = p->lock ? floor(want / i) : ceil(want / i), n = 0; n < (p->lock ? 2 : 1); n++, k++) {
             const double ppm = (k * i / want - 1) * 1e6, rows = fabs(k / PACE_PIXELS - pace_in(p)) * PACE_ROWS;
-            const double cost = p->lock ? (fabs(ppm) > PACE_FIT ? 1e17 : rows + fabs(ppm)) : ppm * 150 + rows / 2;
+            const double cost = p->lock ? (fabs(ppm) > PACE_FIT ? 1e9 + fabs(ppm) : rows + fabs(ppm)) : ppm * 150 + rows / 2;
             if (cost < best) { best = cost; *h = (int)k; *v = i; }
         }
     }
@@ -138,7 +138,8 @@ static inline void pace_follow(pace_t *p) {
     /* far from the aim it is on its way there: what would be learnt then holds it on the other side for a minute (seen) */
     const double near = e > PACE_CLOSE ? PACE_CLOSE : e < -PACE_CLOSE ? -PACE_CLOSE : e;
     const double learnt = p->learnt + PACE_LEARN * near * PACE_FIELDS * p->field * 1e-6, trim = fit + learnt + PACE_PULL * e;
-    if (fabs(trim) < PACE_TRIM || fabs(trim) < fabs(p->trim)) p->learnt = learnt;      /* at the end of its range there is nothing to learn */
+    /* at the end of its range there is nothing to learn, only to unlearn */
+    if (fabs(trim) < PACE_TRIM || (trim > 0 ? near < 0 : near > 0)) p->learnt = learnt;
     p->trim = trim > PACE_TRIM ? PACE_TRIM : trim < -PACE_TRIM ? -PACE_TRIM : trim;
 }
 /* Every refresh: where the clock is to be put now */
@@ -189,7 +190,8 @@ static inline void pace_end(pace_t *p) {
     if (!p->bad) { p->looks++; return; }
     if (p->bad < PACE_LOOKS) return;
     if (p->looks > PACE_LONG) p->sets = 0;
-    if (p->sets < PACE_SETS) p->set = 0; else p->off = 1;       /* as at the beginning: it is due at the next look */
+    if (p->sets < PACE_SETS) p->set = 0;         /* as at the beginning: it is due at the next look */
+    else { p->off = 1; p->trim = 0; }           /* nothing follows the camera any more: the clock goes back */
 }
 
 /* The panel runs with h1 and v1 */

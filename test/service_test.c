@@ -214,7 +214,7 @@ static void an_armed_aircraft_keeps_its_radio(void) {
     file("flying", "");
     start(R5, "good");
     pthread_join(T, NULL);
-    CHECK(!g_loads && !g_stocks && has("analog.status", "state=digital") && has("analog.conf", "mode=0"));
+    CHECK(!g_loads && !g_stocks && !g_backs && has("analog.status", "state=digital") && has("analog.conf", "mode=0"));
     gone("flying");
     start(R5, "good");
     CHECK(until("analog.status", "name=R5"));
