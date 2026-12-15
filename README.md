@@ -170,7 +170,9 @@ neighbours (and only if it lies outside their range by more than 1.3 rad: edges 
 **The panel.** The lines are written into the picture that is on the panel, 1-2 ms before it draws them, instead of
 collecting a field first. For that the panel has to run exactly as fast as the camera: its timing is set once per picture,
 to the camera's field rate (NTSC 59.94 Hz, PAL 50 Hz) within a few millionths
-([view/pace.h](view/pace.h)). If that fails three times, whole fields are shown instead.
+([view/pace.h](view/pace.h)). From then on every field goes to the panel this way, also in noise: only the pacer's
+measurements wait for a clear picture. Before the timing is set, and if setting it fails three times, whole fields are
+shown instead.
 
 **The service.** `analog_view serve` owns the radio from the moment it leaves O4 until it is back there. It runs the
 picture or a search as a child process; one that dies or hangs is started again, the second time with a freshly loaded
