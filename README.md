@@ -279,7 +279,7 @@ size; a change shows within a second.
 - Colour: how well the picture holds, from the lines whose sync came on time in the last second: green (cyan with one
   antenna) from about 80 %, amber from about 60 %, red below and on NO SIG (`video` in analog.status, where the bars are
   hidden). Amber too when the strongest antenna has been down to one bar for about two seconds, before the picture fails.
-  Not the measured noise: a transmitter that deviates far or is off the channel looks noisy with a clean picture.
+  Not the measured noise.
 - Level: `signal_db`, the frames' peak less the gain: dB, not an RSSI.
 - The dump engine's mask bits 0..3 are R0 R1 A2 A3 (AnalG3N's names): R0 and R1 are the crossed pair in the middle of
   the headset, A2 the left and A3 the right of the antennas that fold out (covered by hand, 2026-12-13).
