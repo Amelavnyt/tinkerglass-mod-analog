@@ -44,10 +44,10 @@ through core.display's lease, which keeps it from the UI only while the UI shows
 | | |
 |---|---|
 | Channels | bands A, B, E, F, R and the others of the list between 5472 and 5967 MHz |
-| Antennas | all four of the goggles' antennas, combined |
+| Antennas | four of the goggles' six at a time, combined; the left and the right one each from the fold-out or the headband |
 | No signal | the noise stays visible, always: a pilot may still see something in it. DJI's message box names the channel |
 | Interference | lines torn by short bursts (Wi-Fi) are replaced by the previous field's, for two fields at most |
-| Recording | the Record button and the shortcut bar, with the goggles' own recorder: 29.97 fps (NTSC), the goggles' UI is in it. The file lasts as long as the flight: the recorder's frame rate is set to the camera's for each recording and given back after, and the frame times of a finished recording are made even |
+| Recording | the Record button and the shortcut bar, with the goggles' own recorder: every field, 59.94 fps with NTSC and 50 with PAL (29.97 and 25 where DJI's capture is not the one we know), the goggles' UI is in it. The file lasts as long as the flight: the recorder's frame rate is set to the camera's for each recording and given back after, and the frame times of a finished recording are made even |
 | Album | the picture pauses while a video plays and comes back by itself |
 | Flying O4 | ANALOG, a search and a new channel are refused while a connected O4 aircraft is armed, and for 10 s after its link is lost |
 | Sleep | no screensaver and no sleep while analog is on, with a signal or without: switch the goggles off after flying |
@@ -162,16 +162,38 @@ With `cp_offload` off, or when the CP hook is unavailable or times out, the AP h
 combine all four antennas on Linux NEON ([view/mrc4.c](view/mrc4.c)).
 The 8-bit rounding is about 16 times coarser than the 16-bit samples', so the gain goes up to +35 dB instead of +20 in this mode.
 
+**The headband's antennas.** The goggles have six antennas for the radio's four receivers. The crossed pair in the middle
+has two of its own; the left and the right receiver each have a switch between a fold-out antenna and one in the headband.
+DJI's firmware picks among them for O4, on reference signals of the aircraft. For analog it names the fold-outs, so until
+now the headband's were never in use. Both switches are pins of the radio (0x5200c818, bits 0 and 1), and a switch goes over
+in about 1 us without losing a sample.
+
+With `cp_offload` the hook looks at the antenna not in use inside the vertical blanking, the left side in one field and
+the right in the next ([view/headband.h](view/headband.h)): 50 us of samples, counted only as far as they have the
+transmitter in common with another receiver, so that a noisy antenna does not pass for a good one. What decides is the
+sum of all four receivers, averaged over 8 looks (a quarter of a second; at first from the 4th on): from 5 % more on,
+the antennas change places, also in the blanking. The combining leaves its weights alone during a look and takes fresh
+ones after a change. The goggles tell the radio with each request where the fields are. With no picture for a second
+there is nothing to spoil, and the looks go on at any time. With `sync_flywheel` off, or a picture it has not locked
+onto for a second, the fold-outs are in use. Simulated with fading at 10 m/s and antennas 6 dB apart: 1.2 to 1.3 dB more
+in the weakest tenth of the time. In flight (2026-12-14, some 8 minutes) it was 0.14 dB on average: the fold-outs were
+mostly the better ones. The headband's help where a fold-out is covered, folded or badly turned. radio.log has a line
+every 10 s: the share of the looks with the headband's antenna in use (left/right), looks a second, changes, and the sum
+in dB against the same looks with the fold-outs.
+
 **The picture.** `analog_view` ([view/view.c](view/view.c) has the map of its threads) takes out the receiver's DC offset,
 demodulates, decodes line by line and scales every line as it comes in. It is shown on the video plane below the stock UI.
 A single-sample spike in the demodulated video, which is what a click of the receiver is, is replaced by the mean of its two
 neighbours (and only if it lies outside their range by more than 1.3 rad: edges are left as they are).
 
-**The panel.** The lines are written into the picture that is on the panel, 1-2 ms before it draws them, instead of
+**The panel.** The lines are written into the picture that is on the panel, 1 ms before it draws them, instead of
 collecting a field first. For that the panel has to run exactly as fast as the camera: its timing is set once per picture,
-to the camera's field rate (NTSC 59.94 Hz, PAL 50 Hz) within a few millionths
-([view/pace.h](view/pace.h)). From then on every field goes to the panel this way, also in noise: only the pacer's
-measurements wait for a clear picture. Before the timing is set, and if setting it fails three times, whole fields are
+to the camera's field rate (NTSC 59.94 Hz, PAL 50 Hz) within 20 millionths, and from then on its pixel clock follows the
+camera: the fraction of the PLL it comes from is moved by a few millionths, so that the lines stay that far ahead for the
+whole flight ([view/pace.h](view/pace.h), [view/trim.c](view/trim.c)). About one field in several thousand has a strip of rows
+that comes too late for that and is shown one refresh later. Where the PLL is not the one known, the timing alone is set,
+within a few millionths, and the lines are 1 to 6 ms ahead. Every field goes to the panel this way, also in noise: only the
+pacer's measurements wait for a clear picture. Before the timing is set, and if setting it fails three times, whole fields are
 shown instead.
 
 **The service.** `analog_view serve` owns the radio from the moment it leaves O4 until it is back there. It runs the
@@ -246,6 +268,15 @@ ANALOG row stays after DJI's rows, with a copy of the first aircraft tile that i
 - **The panel gets its timing back.** Analog changes its blanking only, for 59.94 or 50 Hz, with DJI's own calls, and goes back to
   the mode it found when the picture ends. A timing of one's own must not stay: DJI's player would bring the panel to a standstill after a
   video. After a crash it stays until the picture begins and ends again, or a power cycle.
+- **The panel's clock gets its rate back.** While a picture is shown, the fraction of the PLL behind the panel's pixel clock
+  is written directly, by at most 100 millionths: the kernel has no call for it and never changes it after boot. The DSI
+  link's reference, the front camera's clock and the second display path come from the same PLL and move with it. It is
+  written only where the device tree names the known PLL, marks its rate as one the kernel leaves alone, and its
+  registers read as its own rate, or as what a run that was killed may have left of it. While it follows, it moves by
+  one millionth a refresh at most; it is put back in one step: by the picture when it ends, by the service after a
+  picture that died or was killed and on every way back to digital. After a killed service it stays, within those 100
+  millionths, until the next picture starts, or a power cycle; so it does where the service cannot reach it, which it says
+  in its log.
 - No writes to `/system`, `/vendor` or any partition.
 
 ## Build and test
@@ -276,7 +307,8 @@ size; a change shows within a second.
 - Battery: the goggles' battery percentage and charging indicator are read from `dji_sys`'s blackbox log every 2 s (`--%`
   after about 14 s without a new report). DJI's own icon is hidden only while the HUD is on the screen and has a value
   (`hud_battery` in analog.status, core.display's `overlay_shown`).
-- Antennas: those in use are lit. With all four combined each has the bars of its own power; with two, both have the
+- Antennas: those in use are lit. A2 and A3 become H2 and H3 while that receiver is on its antenna in the headband, and the
+  icon lights that half of the band over the goggles instead of the fold-out antenna. With all four combined each has the bars of its own power; with two, both have the
   stronger one's, the only level known. 4/3/2/1 bars from -55/-65/-75/-85 dB.
 - Colour: how well the picture holds, from the lines whose sync came on time in the last second: green (cyan with one
   antenna) from about 80 %, amber from about 60 %, red below and on NO SIG (`video` in analog.status, where the bars are
