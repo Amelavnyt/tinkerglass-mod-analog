@@ -14,6 +14,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "../capture.h"
 #include "../files_lock.h"
 #include "../gen/tg_analog_contract.h"
 #include "gfsk.h"
@@ -276,6 +277,7 @@ int service(const char *dir, const char *self, const char *hook, volatile int *s
         usleep(POLL_MS * 1000);
     }
     if (taken) gfsk_back();             /* first: it takes no time, and tgd may not leave us any */
+    if (capture_full(0) == CAPTURE_CHANGED) say("DJI's screen capture is as it was");      /* the UI ended while recording */
     finish(child);
     if (taken && unfit && access(F.flying, F_OK) == 0) say("the radio is put back once the aircraft is disarmed");    /* entry.c sees to it */
     else if (taken) {
@@ -283,6 +285,7 @@ int service(const char *dir, const char *self, const char *hook, volatile int *s
         if (radio_stock(!*stop) == 0) unlink(F.radio);
         else rc = 1;
     }
+    capture_full(0);                    /* again: until here the UI could start another, and the first may have failed */
     if (rc) forget_mode();
     state(rc ? "failed" : "digital");
     close(lock);
