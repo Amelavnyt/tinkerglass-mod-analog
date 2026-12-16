@@ -41,7 +41,7 @@
 #define MAX_FAILS   4
 
 typedef enum { W_NOTHING, W_DIGITAL, W_VIEW, W_SCAN } what_t;
-typedef struct { what_t what; int mhz, common; char name[8]; } want_t;
+typedef struct { what_t what; int mhz, common, live; char name[8]; } want_t;
 
 static struct { char cmd[300], status[300], scan[300], conf[300], radio[300], flying[300], lock[300], list[300]; } F;
 
@@ -84,6 +84,7 @@ static want_t parse(const char *line) {
     char band;
     int ch, mhz;
     if (!strncmp(line, "set-mode digital", 16)) w.what = W_DIGITAL;
+    else if (!strncmp(line, "search live ", 12)) { w.what = W_SCAN; w.live = 1; w.common = !strncmp(line + 12, "common", 6); }
     else if (!strncmp(line, "search ", 7)) { w.what = W_SCAN; w.common = !strncmp(line + 7, "common", 6); }
     else if (sscanf(line, "set-mode analog band %c ch %d freq %d", &band, &ch, &mhz) == 3 && mhz >= 5470 && mhz <= 5969 && ch >= 1 && ch <= 8) {
         w.what = W_VIEW;
@@ -127,7 +128,7 @@ static pid_t spawn(const char *self, const want_t *w) {
     if (k > 0) { exe[k] = 0; self = exe; }
     snprintf(mhz, sizeof mhz, "%d", w->mhz);
     const char *view[] = { self, "-f", mhz, "-s", F.status, "-n", w->name, NULL };
-    const char *scan[] = { self, "scan", F.scan, w->common ? "common" : "all", NULL };
+    const char *scan[] = { self, "scan", F.scan, w->common ? "common" : "all", w->live ? "live" : NULL, NULL };
     const pid_t us = getpid(), p = fork();
     if (p == 0) {
         prctl(PR_SET_PDEATHSIG, SIGTERM);       /* a killed service takes the picture with it */
@@ -225,7 +226,7 @@ int service(const char *dir, const char *self, const char *hook, volatile int *s
 
     while (!*stop) {
         log_cap(STDERR_FILENO, TG_LIMIT_LOG_BYTES);
-        if (take(&want)) { fails = 0; say("asked for %s", want.what == W_VIEW ? want.name : want.what == W_SCAN ? "a search" : "digital"); now.what = W_NOTHING; }
+        if (take(&want)) { fails = 0; say("asked for %s", want.what == W_VIEW ? want.name : want.what == W_SCAN ? (want.live ? "live spectrum" : "a search") : "digital"); now.what = W_NOTHING; }
         if (want.what == W_DIGITAL || want.what == W_NOTHING) break;
 
         if (want.what == W_VIEW && list_open()) {

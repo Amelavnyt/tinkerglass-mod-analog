@@ -885,7 +885,8 @@ int main(int argc, char **argv) {
     if (argc == 3 && !strcmp(argv[1], "load")) return radio_load(argv[2], &g_exit) < 0 ? (radio_stock(1), 1) : 0;
     if (argc == 2 && !strcmp(argv[1], "stock")) return gfsk_back(), radio_stock(1) < 0;
     if (argc >= 3 && !strcmp(argv[1], "scan")) {
-        const int r = scan(argv[2], argc > 3 && !strcmp(argv[3], "common"), &g_exit);
+        const int common = argc > 3 && !strcmp(argv[3], "common");
+        const int r = (argc > 4 && !strcmp(argv[4], "live")) ? scan_live(common, &g_exit) : scan(argv[2], common, &g_exit);
         return r == -2 ? SCAN_DEAF : r < 0;
     }
     for (int c; (c = getopt(argc, argv, "f:t:r:F:g:a:s:n:w")) != -1;) {

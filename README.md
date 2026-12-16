@@ -18,7 +18,8 @@ nothing. Tested with one NTSC transmitter, on the bench and in flight. What was 
 2. Another channel, or a new search: **More > tinkerglass > Mods > Analog FPV > Band and channel** (the page's first row).
    The left rail switches between **Matrix** (default: 5x8 Band × Channel grid starting on your last channel, with a top
    **last** quick-tune bar and a **Main 5 / More 5** band pager), **Detected** (hits from the last scan, strongest first),
-   and **Search** (optional band scan). OK on any channel tunes it, remembers it and closes the page. The console's Home
+   and **Search** (optional one-shot band scan, or **Live spectrum** for a continuous frequency-sorted sweep highlighting
+   the cleanest channel). OK on any channel tunes it, remembers it and closes the page. The console's Home
    shows whether analog is on, the channel and the picture's state.
 3. Back to O4: choose the aircraft in the same menu. The radio restarts with DJI's firmware.
 
@@ -215,7 +216,7 @@ In the mod's data folder (`analog_dir` in [contract/device.json](https://github.
 
 | File | Who writes | What |
 |---|---|---|
-| `analog.cmd` | UI, channel list | appended commands: `set-mode analog band R ch 5 freq 5806`, `set-mode digital`, `search all\|common` |
+| `analog.cmd` | UI, channel list | appended commands: `set-mode analog band R ch 5 freq 5806`, `set-mode digital`, `search [live] all\|common` |
 | `analog.conf` | UI, channel list, service | `key=value`, atomic: `mode`, the remembered channel, `scan_bands` (1: a first search only of the common bands) |
 | `analog.status` | service, picture | `state`, `link`, `video`, `noise`, `sync`, `lines` (% of lines whose sync came on time; from 50 there is a `link`, and after two seconds `video`, also where the transmitter measures as noisy), `signal_db`, `channel`, `freq_mhz`, `standard` |
 | `scan-results.txt` | search | `band ch freq nf level est_dbm hit` |
@@ -232,6 +233,7 @@ In the mod's run folder (`run/analog/`):
 |---|---|---|
 | `status` | the preload's entry worker | Home's row, card, LIVE line and pill ([docs/mods.md](https://github.com/tinkerglass-org/tinkerglass/blob/main/docs/mods.md), Home): off (grey, the remembered channel), starting or searching (amber), a search done or the list open (blue), a picture (green: channel, standard, signal), no video (amber), the service gave up (red) |
 | `service.log` | service and its children | what they print, emptied at 256 KiB; the console's Logs shows it as Analog |
+| `spectrum.live` | `analog_view scan ... live` | seqlocked live frequency-sorted spectrum snapshot read by Search's Live spectrum view |
 
 ## The ANALOG row
 

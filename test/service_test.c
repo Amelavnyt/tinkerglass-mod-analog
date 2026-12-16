@@ -75,6 +75,12 @@ static int child(int argc, char **argv) {
             if (fd >= 0) { close(fd); return SCAN_DEAF; }
             if (errno != EEXIST) return 1;
         }
+        if (argc > 4 && !strcmp(argv[4], "live")) {
+            signal(SIGTERM, on_term);
+            FILE *f = fopen(argv[2], "w"); fprintf(f, "%s live\n", argv[3]); fclose(f);
+            while (!c_term) usleep(10000);
+            return 0;
+        }
         FILE *f = fopen(argv[2], "w"); fprintf(f, "%s\n", argv[3]); fclose(f); return 0; }
     if (argc != 7) return 2;
     if (!strcmp(how, "falls")) signal(SIGTERM, SIG_DFL);        /* dies of it, on its way out */
@@ -247,6 +253,8 @@ static void commands(void) {
     CHECK(parse("set-mode analog band R ch 9 freq 5806").what == W_NOTHING);
     CHECK(parse("set-mode digital").what == W_DIGITAL);
     CHECK(parse("search common").common && !parse("search all").common);
+    CHECK(!parse("search common").live && parse("search live common").live && parse("search live common").common);
+    CHECK(parse("search live all").what == W_SCAN && parse("search live all").live && !parse("search live all").common);
     CHECK(parse("rm -rf").what == W_NOTHING);
 }
 static void view_retune_leave(void) {
@@ -278,6 +286,14 @@ static void search_then_choose(void) {
     CHECK(until("analog.status", "searched") && has("scan-results.txt", "common"));
     usleep(50000);
     CHECK(g_stocks == 0);
+    file("analog.cmd", R6);
+    CHECK(until("analog.status", "name=R6"));
+    end();
+    CHECK(g_stocks == 1);
+}
+static void live_spectrum_then_choose(void) {
+    start("search live common\n", "good");
+    CHECK(until("scan-results.txt", "common live") && has("analog.status", "searching"));
     file("analog.cmd", R6);
     CHECK(until("analog.status", "name=R6"));
     end();
@@ -484,7 +500,7 @@ int main(int argc, char **argv) {
     snprintf(g_settings, sizeof g_settings, "%s/settings.conf", g_dir);
     setenv("SETTINGS", g_settings, 1);
     giving_up_keeps_unknown_keys();
-    log_stays_small(); log_stays_small_while_viewing(); linked_radio_is_loaded_again(); no_command_is_lost(); half_a_command_is_taken_back(); giving_up_spares_a_newer_choice(); an_armed_aircraft_keeps_its_radio(); nor_is_it_taken_by_a_second_try(); commands(); view_retune_leave(); a_clock_that_stays_is_no_reason_to_stop(); search_then_choose(); crashes_end_in_digital(); hang_is_restarted();
+    log_stays_small(); log_stays_small_while_viewing(); linked_radio_is_loaded_again(); no_command_is_lost(); half_a_command_is_taken_back(); giving_up_spares_a_newer_choice(); an_armed_aircraft_keeps_its_radio(); nor_is_it_taken_by_a_second_try(); commands(); view_retune_leave(); a_clock_that_stays_is_no_reason_to_stop(); search_then_choose(); live_spectrum_then_choose(); crashes_end_in_digital(); hang_is_restarted();
     stop_always_restores(); radio_that_does_not_load(); after_a_killed_service(); only_one(); list_gets_the_plane();
     narrow_after_wide_gets_a_fresh_radio(); search_without_samples_gets_a_fresh_radio();
     module_is_quiet_while_analog_is_on(); module_is_left_to_the_updater_at_the_start(); module_comes_back_after_a_killed_service();
