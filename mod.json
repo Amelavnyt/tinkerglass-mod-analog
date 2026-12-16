@@ -40,6 +40,7 @@
     "adds an ANALOG row to the stock Select Aircraft menu",
     "records what the goggles show with their own recorder while analog is on",
     "sets DJI's recorder to the camera's frame rate for each analog recording and gives it back after, and rewrites the frame times of its own analog recordings on the SD card in place",
+    "changes one instruction in the memory of DJI's media service during an analog recording, so that it records every field (60 or 50 a second), and puts it back after",
     "hides the O4 link, what the OSD shows of an aircraft and the connection messages while analog is on",
     "keeps the goggles awake while analog is on",
     "answers DJI's repeated question for the last O4 background clip from memory while analog is on, which saves CPU",
@@ -56,6 +57,7 @@
     "preload": {
       "src": [
         "aircraft_switch.c",
+        "capture.c",
         "clip_poll.c",
         "entry.c",
         "movtime.c",
@@ -84,7 +86,8 @@
       },
       "analog_view": {
         "src": [
-          "view/*.c"
+          "view/*.c",
+          "capture.c"
         ],
         "libs": [
           "dl",
