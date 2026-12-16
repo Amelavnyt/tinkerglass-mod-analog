@@ -134,7 +134,7 @@
         "All four"
       ],
       "live": true,
-      "help": "All four antennas combined on the goggles, the best two, or the best one alone. Simulated: about 6 dB less noise with four equal antennas (3 dB with two), nothing lost when some are weak. The picture starts again within a second."
+      "help": "All four antennas combined on the goggles, the best two, or the best one alone. Simulated: about 6 dB less noise with four equal antennas (3 dB with two), nothing lost when some are weak. With all four and CP offload, the left and the right one each come from the fold-out antenna or the one in the headband, whichever adds more. The picture starts again within a second."
     },
     "picture_shape": {
       "type": "enum",
@@ -217,7 +217,7 @@
       "label": "Sync flywheel",
       "default": true,
       "live": true,
-      "help": "Line and field syncs are taken only where the camera's timing puts them; in noise the picture keeps its place instead of tearing or jumping. Off: any sync pulse is taken. Applies at once."
+      "help": "Line and field syncs are taken only where the camera's timing puts them; in noise the picture keeps its place instead of tearing or jumping. Off: any sync pulse is taken, and the antennas in the headband are not used. Applies at once."
     },
     "hold_lost_lines": {
       "type": "bool",
@@ -245,7 +245,7 @@
       "label": "CP offload",
       "default": true,
       "live": true,
-      "help": "All four antennas: offloads 4-antenna combining onto the radio's idle 624 MHz CP core, which leaves the goggles' own cores more idle. The picture has the same quality and comes a little later (estimated under 1 ms). Falls back automatically if unavailable. The picture starts again within a second."
+      "help": "All four antennas: offloads 4-antenna combining onto the radio's idle 624 MHz CP core, which leaves the goggles' own cores more idle. The picture has the same quality and comes a little later (estimated under 1 ms). Falls back automatically if unavailable. Off: the antennas in the headband are not used. The picture starts again within a second."
     }
   },
   "menu": [
