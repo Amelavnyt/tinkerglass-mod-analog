@@ -41,7 +41,7 @@
 #define MAX_FAILS   4
 
 typedef enum { W_NOTHING, W_DIGITAL, W_VIEW, W_SCAN } what_t;
-typedef struct { what_t what; int mhz, common, live; char name[8]; } want_t;
+typedef struct { what_t what; int mhz, common, live; uint64_t req_id; char name[8]; } want_t;
 
 static struct { char cmd[300], status[300], scan[300], conf[300], radio[300], flying[300], lock[300], list[300]; } F;
 
@@ -84,7 +84,17 @@ static want_t parse(const char *line) {
     char band;
     int ch, mhz;
     if (!strncmp(line, "set-mode digital", 16)) w.what = W_DIGITAL;
-    else if (!strncmp(line, "search live ", 12)) { w.what = W_SCAN; w.live = 1; w.common = !strncmp(line + 12, "common", 6); }
+    else if (!strncmp(line, "search live ", 12)) {
+        char scope[16];
+        unsigned long long id = 0;
+        const int n = sscanf(line + 12, "%15s %llx", scope, &id);
+        if (n >= 1 && (!strcmp(scope, "common") || !strcmp(scope, "all"))) {
+            w.what = W_SCAN;
+            w.live = 1;
+            w.common = !strcmp(scope, "common");
+            w.req_id = n >= 2 ? (uint64_t)id : 0;
+        }
+    }
     else if (!strncmp(line, "search ", 7)) { w.what = W_SCAN; w.common = !strncmp(line + 7, "common", 6); }
     else if (sscanf(line, "set-mode analog band %c ch %d freq %d", &band, &ch, &mhz) == 3 && mhz >= 5470 && mhz <= 5969 && ch >= 1 && ch <= 8) {
         w.what = W_VIEW;
@@ -123,12 +133,14 @@ static void log_cap(int fd, off_t max) {
 }
 
 static pid_t spawn(const char *self, const want_t *w) {
-    char mhz[16], exe[300];
+    char mhz[16], req[24], exe[300];
     const ssize_t k = readlink(self, exe, sizeof exe - 1);      /* by its real name, for ps */
     if (k > 0) { exe[k] = 0; self = exe; }
     snprintf(mhz, sizeof mhz, "%d", w->mhz);
+    snprintf(req, sizeof req, "%llx", (unsigned long long)w->req_id);
     const char *view[] = { self, "-f", mhz, "-s", F.status, "-n", w->name, NULL };
-    const char *scan[] = { self, "scan", F.scan, w->common ? "common" : "all", w->live ? "live" : NULL, NULL };
+    const char *scan[] = { self, "scan", w->live ? F.status : F.scan, w->common ? "common" : "all",
+                           w->live ? "live" : NULL, w->live && w->req_id ? req : NULL, NULL };
     const pid_t us = getpid(), p = fork();
     if (p == 0) {
         prctl(PR_SET_PDEATHSIG, SIGTERM);       /* a killed service takes the picture with it */
@@ -205,6 +217,7 @@ int service(const char *dir, const char *self, const char *hook, volatile int *s
     pid_t child = 0;
     int fails = 0, rc = 0, paused = 0, taken, unfit = 0;         /* unfit: the last load failed */
     int hushed = 0;                     /* DJI's 2.4 GHz module was asked to be quiet, once */
+    int live_had_list = 0, live_lost = 0;
     /* spent: since its load the radio streamed 20 MHz, or gave a search nothing. A 10 MHz stream then gets no samples
      * until the radio is loaded again. */
     int spent;
@@ -265,6 +278,8 @@ int service(const char *dir, const char *self, const char *hook, volatile int *s
             if ((child = spawn(self, &want)) < 0) { child = 0; rc = 1; break; }
             spent |= wide;
             now = want;
+            live_had_list = want.what == W_SCAN && want.live && list_open();
+            live_lost = 0;
             since = mono_ms();
         }
         if (!hushed && SERVICE_UP_MS() >= TG_GFSK_UP_MS) {
@@ -276,7 +291,11 @@ int service(const char *dir, const char *self, const char *hook, volatile int *s
             child = 0;
             if (now.what == W_VIEW && !ended_well(st)) clock_back();    /* it died */
             if (now.what == W_SCAN && WIFEXITED(st) && WEXITSTATUS(st) == 0) state("searched");     /* and wait for the choice */
-            else if (now.what == W_VIEW && WIFEXITED(st) && WEXITSTATUS(st) == VIEW_RESTART) {
+            else if (now.what == W_SCAN && now.live && WIFEXITED(st) && WEXITSTATUS(st) == SCAN_NO_IPC) {
+                /* Spectrum snapshot IPC failure is not a radio fault; keep saved analog mode intact. */
+                say("live spectrum output unavailable");
+                put(F.status, "state=searched\nlive_error=1\nlink=0\n");
+            } else if (now.what == W_VIEW && WIFEXITED(st) && WEXITSTATUS(st) == VIEW_RESTART) {
                 say("a setting changed: the picture starts again");
                 now.what = W_NOTHING;
             } else {
@@ -287,6 +306,17 @@ int service(const char *dir, const char *self, const char *hook, volatile int *s
                 else say("the %s ended with %d (%d)", now.what == W_VIEW ? "picture" : "search", WEXITSTATUS(st), fails);
                 if (fails >= MAX_FAILS) { rc = 1; break; }
                 now.what = W_NOTHING;
+            }
+        } else if (child && now.what == W_SCAN && now.live && (now.req_id != 0 || live_had_list)) {
+            if (!list_open()) {
+                if (++live_lost >= 2) {
+                    say("live spectrum requester gone: stopping sweep");
+                    finish(child);
+                    child = 0;
+                    state("searched");
+                }
+            } else {
+                live_lost = 0;
             }
         } else if (child && now.what == W_VIEW && status_age(since) > STALE_MS) {
             say("the picture hangs");

@@ -76,8 +76,11 @@ static int child(int argc, char **argv) {
             if (errno != EEXIST) return 1;
         }
         if (argc > 4 && !strcmp(argv[4], "live")) {
+            if (!strcmp(how, "no-ipc")) return SCAN_NO_IPC;
             signal(SIGTERM, on_term);
-            FILE *f = fopen(argv[2], "w"); fprintf(f, "%s live\n", argv[3]); fclose(f);
+            FILE *f = fopen(argv[2], "w");
+            fprintf(f, "state=live\nscope=%s\nreq=%s\n", argv[3], argc > 5 ? argv[5] : "0");
+            fclose(f);
             while (!c_term) usleep(10000);
             return 0;
         }
@@ -254,7 +257,9 @@ static void commands(void) {
     CHECK(parse("set-mode digital").what == W_DIGITAL);
     CHECK(parse("search common").common && !parse("search all").common);
     CHECK(!parse("search common").live && parse("search live common").live && parse("search live common").common);
-    CHECK(parse("search live all").what == W_SCAN && parse("search live all").live && !parse("search live all").common);
+    CHECK(parse("search live all").what == W_SCAN && parse("search live all").live && !parse("search live all").common && parse("search live all").req_id == 0);
+    CHECK(parse("search live common 1a2b3c").req_id == 0x1a2b3cULL && parse("search live common 1a2b3c").common);
+    CHECK(parse("search live bogus").what == W_NOTHING);
     CHECK(parse("rm -rf").what == W_NOTHING);
 }
 static void view_retune_leave(void) {
@@ -293,11 +298,35 @@ static void search_then_choose(void) {
 }
 static void live_spectrum_then_choose(void) {
     start("search live common\n", "good");
-    CHECK(until("scan-results.txt", "common live") && has("analog.status", "searching"));
+    CHECK(until("analog.status", "state=live") && has("analog.status", "scope=common"));
     file("analog.cmd", R6);
     CHECK(until("analog.status", "name=R6"));
     end();
     CHECK(g_stocks == 1);
+}
+static void live_spectrum_no_ipc_keeps_mode(void) {
+    start("search live all beef\n", "no-ipc");
+    CHECK(until("analog.status", "live_error=1"));
+    usleep(50000);
+    /* Must NOT abandon saved analog mode or exit as a radio fault */
+    CHECK(has("analog.conf", "mode=1") && g_stocks == 0);
+    file("analog.cmd", R6);
+    CHECK(until("analog.status", "name=R6"));
+    end();
+    CHECK(g_rc == 0 && g_stocks == 1);
+}
+static void live_spectrum_stops_when_requester_gone(void) {
+    char lp[300];
+    snprintf(lp, sizeof lp, "%s/%s", g_dir, SERVICE_LIST);
+    int fd = open(lp, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    CHECK(fd >= 0 && flock(fd, LOCK_EX) == 0);
+    start("search live common cafe\n", "good");
+    CHECK(until("analog.status", "state=live") && has("analog.status", "req=cafe"));
+    /* Simulate abrupt Search exit: release list.lock without sending a command */
+    close(fd);
+    CHECK(until("analog.status", "state=searched"));
+    end();
+    CHECK(g_rc == 0 && g_stocks == 1);
 }
 static void crashes_end_in_digital(void) {
     start(R5, "crash");
@@ -500,7 +529,7 @@ int main(int argc, char **argv) {
     snprintf(g_settings, sizeof g_settings, "%s/settings.conf", g_dir);
     setenv("SETTINGS", g_settings, 1);
     giving_up_keeps_unknown_keys();
-    log_stays_small(); log_stays_small_while_viewing(); linked_radio_is_loaded_again(); no_command_is_lost(); half_a_command_is_taken_back(); giving_up_spares_a_newer_choice(); an_armed_aircraft_keeps_its_radio(); nor_is_it_taken_by_a_second_try(); commands(); view_retune_leave(); a_clock_that_stays_is_no_reason_to_stop(); search_then_choose(); live_spectrum_then_choose(); crashes_end_in_digital(); hang_is_restarted();
+    log_stays_small(); log_stays_small_while_viewing(); linked_radio_is_loaded_again(); no_command_is_lost(); half_a_command_is_taken_back(); giving_up_spares_a_newer_choice(); an_armed_aircraft_keeps_its_radio(); nor_is_it_taken_by_a_second_try(); commands(); view_retune_leave(); a_clock_that_stays_is_no_reason_to_stop(); search_then_choose(); live_spectrum_then_choose(); live_spectrum_no_ipc_keeps_mode(); live_spectrum_stops_when_requester_gone(); crashes_end_in_digital(); hang_is_restarted();
     stop_always_restores(); radio_that_does_not_load(); after_a_killed_service(); only_one(); list_gets_the_plane();
     narrow_after_wide_gets_a_fresh_radio(); search_without_samples_gets_a_fresh_radio();
     module_is_quiet_while_analog_is_on(); module_is_left_to_the_updater_at_the_start(); module_comes_back_after_a_killed_service();
