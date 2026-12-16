@@ -1168,6 +1168,21 @@ static int noise_stretch(const int16_t *x, int n)
     return longest;
 }
 
+/* The picture never reaches the sync tip or the back porch, noise does. A line whose blanking is clean is no torn line,
+ * however hard its picture, and picture.c shows no older one in its place: a bright sky from a transmitter that
+ * deviates 1.3 times as far as usual (a flight's recording, 2026-12-13), or a lamp shone into the camera, black next to
+ * white beyond 100 IRE (on the bench, 2026-12-15: 40 torn lines of 40 at 1.3 times). picture.c takes a line as torn
+ * from 3 after a torn one, so such a line gets CLEAN_MOST at most. */
+#define BLANK_STEP 6600         /* Q13, 2 MHz: the colour burst stays within 1.4 at twice the deviation */
+#define CLEAN_MOST 2
+static int blank_steps(const int16_t *x, int s0, int s1, int32_t sum)
+{
+    const int32_t mean = sum / (s1 - s0);
+    int k = 0;
+    for (int i = s0; i < s1; i++) k += x[i] - mean > BLANK_STEP || mean - x[i] > BLANK_STEP;
+    return k;
+}
+
 static void decode_scanline(fm_cvbs_demod_t *d, const int16_t *line, int avail, float frac)
 {
     const int is_pal = (d->detected_std == CVBS_STD_PAL);
@@ -1189,12 +1204,14 @@ static void decode_scanline(fm_cvbs_demod_t *d, const int16_t *line, int avail, 
         for (int i = avail; i < need; i++) padded[i] = line[avail - 1];
         lb = padded;
     }
-    d->line_noise[y] = (uint8_t)noise_stretch(lb, need < (int)d->nom_line_samples ? need : (int)d->nom_line_samples);
-
     /* Per-line DC clamp from this line's sync tip and back porch */
     int32_t ssum = 0, bsum = 0;
     for (int i = d->st_s0; i < d->st_s1; i++) ssum += lb[i];
     for (int i = d->bp_s0; i < d->bp_s1; i++) bsum += lb[i];
+    int noise = noise_stretch(lb, need < (int)d->nom_line_samples ? need : (int)d->nom_line_samples);
+    if (noise > CLEAN_MOST && !blank_steps(lb, d->st_s0, d->st_s1, ssum) && !blank_steps(lb, d->bp_s0, d->bp_s1, bsum))
+        noise = CLEAN_MOST;
+    d->line_noise[y] = (uint8_t)noise;
     const float sync_avg  = (float)ssum / ((float)(d->st_s1 - d->st_s0) * Q13_F);
     float blank_avg = (float)bsum / ((float)(d->bp_s1 - d->bp_s0) * Q13_F);
 

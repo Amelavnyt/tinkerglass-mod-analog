@@ -182,8 +182,10 @@ static void clock_keep(void) {
     later(LATER_LOG, "", t);
 }
 
-/* With a clear picture the panel can follow it. Otherwise whole fields, as they are done. */
-static int g_follow;
+/* The pacer learns from clear pictures only: what it finds in noise is no camera's timing. What is shown does not
+ * depend on it: once the panel runs at the camera's rate, rows go into the picture on it, noise or not, so that the way
+ * a field reaches the panel never changes with what is in it. Whole fields only before that and after it gave up. */
+static int g_learn;
 static int g_width = PIC_W, g_height = PIC_H;      /* the picture's, set before the HUD starts */
 
 static const char *shape_name(int shape) {
@@ -217,10 +219,11 @@ static void *scaler(void *arg) {
         int lines = 0, rows = 0, state;
         uint64_t busy = 0;
         pthread_mutex_lock(&G.mu);
-        const int follow = G.on && !G.p.off && __atomic_load_n(&g_follow, __ATOMIC_RELAXED);
+        const int follow = G.on && !G.p.off;
+        const int learn = follow && __atomic_load_n(&g_learn, __ATOMIC_RELAXED);
         const int chase = follow && G.p.set && (f->h == 288) == (pace_period(&G.p) > 18000);
         pace_begin(&G.p);
-        if (!follow) G.p.n = 0;
+        if (!learn) G.p.n = 0;
         pthread_mutex_unlock(&G.mu);
         if (chase) b = screen_front();
         do {
@@ -264,7 +267,7 @@ static void *scaler(void *arg) {
             busy += now_us() - t0;
         } while (state == GROWING);
 
-        if (follow && state == SHOW && P.clear[i]) {
+        if (learn && state == SHOW && P.clear[i]) {
             pthread_mutex_lock(&G.mu);
             pace_end(&G.p);
             pthread_mutex_unlock(&G.mu);
@@ -395,7 +398,7 @@ static void field_end(uint64_t t_us) {
     __atomic_store_n(&g_fields, g_fields + 1, __ATOMIC_RELAXED);
     __atomic_store_n(&g_synced, g_synced + (unsigned)clear, __ATOMIC_RELAXED);
     __atomic_store_n(&g_kept, (uint64_t)D.hsync_on_time << 32 | D.line_ctr, __ATOMIC_RELAXED);
-    __atomic_store_n(&g_follow, g_chase && (g_good >= 10 || (g_follow && g_bad < 30)), __ATOMIC_RELAXED);
+    __atomic_store_n(&g_learn, g_good >= 10 || (g_learn && g_bad < 30), __ATOMIC_RELAXED);
     if (V.f) {
         field_grow(V.f->h);
         V.f->t_us = t_us;

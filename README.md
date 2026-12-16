@@ -193,7 +193,8 @@ to the camera's field rate (NTSC 59.94 Hz, PAL 50 Hz) within 20 millionths, and 
 camera: the fraction of the PLL it comes from is moved by a few millionths, so that the lines stay that far ahead for the
 whole flight ([view/pace.h](view/pace.h), [view/trim.c](view/trim.c)). About one field in several thousand has a strip of rows
 that comes too late for that and is shown one refresh later. Where the PLL is not the one known, the timing alone is set,
-within a few millionths, and the lines are 1 to 6 ms ahead. If setting the panel fails three times, whole fields are
+within a few millionths, and the lines are 1 to 6 ms ahead. Every field goes to the panel this way, also in noise: only the
+pacer's measurements wait for a clear picture. Before the timing is set, and if setting it fails three times, whole fields are
 shown instead.
 
 **The service.** `analog_view serve` owns the radio from the moment it leaves O4 until it is back there. It runs the
@@ -314,7 +315,7 @@ size; a change shows within a second.
 - Colour: how well the picture holds, from the lines whose sync came on time in the last second: green (cyan with one
   antenna) from about 80 %, amber from about 60 %, red below and on NO SIG (`video` in analog.status, where the bars are
   hidden). Amber too when the strongest antenna has been down to one bar for about two seconds, before the picture fails.
-  Not the measured noise: a transmitter that deviates far or is off the channel looks noisy with a clean picture.
+  Not the measured noise.
 - Level: `signal_db`, the frames' peak less the gain: dB, not an RSSI.
 - The dump engine's mask bits 0..3 are R0 R1 A2 A3 (AnalG3N's names): R0 and R1 are the crossed pair in the middle of
   the headset, A2 the left and A3 the right of the antennas that fold out (covered by hand, 2026-12-13).
