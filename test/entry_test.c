@@ -128,8 +128,14 @@ int main(void)
     CHECK(!test_wants_screen("set-mode digital\n", 1, "") && !test_wants_screen("", 1, "mode=0\nlocked=1\n"),
           "putting the radio back needs no screen");
 
-    CHECK(test_works("state=viewing\nlink=0\n") && test_works("state=searched\n"), "a picture or a search: earlier starts don't count");
-    CHECK(!test_works("state=starting\n") && !test_works("state=digital\n") && !test_works(""), "anything else does not prove that it works");
+    CHECK(test_works("state=viewing\nlink=0\n") && test_works("state=searched\n") && test_works("state=live\nlink=0\n"),
+          "a picture, search, or live sweep: earlier starts don't count");
+    CHECK(!test_works("state=starting\n") && !test_works("state=searching\n") && !test_works("state=digital\n") && !test_works(""),
+          "anything else does not prove that it works");
+    CHECK(test_clean_exit_ack("state=digital\nlink=0\n", 1) && !test_clean_exit_ack("state=digital\nlink=0\n", 0),
+          "a fresh digital shutdown resets the start budget, an unchanged pre-start file does not");
+    CHECK(!test_clean_exit_ack("state=failed\nlink=0\n", 1) && !test_clean_exit_ack("state=starting\nlink=0\n", 1),
+          "failed or interrupted starts do not reset the start budget");
 
     /* ---- is an O4 aircraft flying ---- */
     int64_t until = 0;
