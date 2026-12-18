@@ -247,8 +247,8 @@ static void sparks(void) {
     for (int i = 0; i < 6; i++) { f.h = 240; f.lower = i & 1; memset(f.noise, 0, sizeof f.noise); memset(f.tip, 0, sizeof f.tip);
         memset(f.click, 0xff, sizeof f.click); memset(f.y, 60, sizeof f.y); memset(f.c, 128, sizeof f.c);
         for (int x = 100; x < 110; x++) f.y[50][x] = 235;
-        calm_all(&w); }
-    CHECK(f.y[50][105] > 200, "a line marked from end to end is left alone: %d", f.y[50][105]);
+        calm_all(&w);
+        CHECK(f.y[50][105] > 200, "a line marked from end to end is left alone, field %d: %d", i, f.y[50][105]); }
 }
 
 int main(void) {
