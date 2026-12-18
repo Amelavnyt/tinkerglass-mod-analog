@@ -25,3 +25,11 @@ Licensed under the GNU Affero General Public License v3.0 or later. See LICENSE.
 
 Not affiliated with, authorized, or endorsed by DJI. DJI, Goggles 3, and related
 product names are trademarks of SZ DJI Technology Co., Ltd.
+
+-------------------------------------------------------------------------------
+Modified version
+
+This version of Analog FPV was modified by Amelavnyt (December 2026): the radio hook's write
+command writes only the words the program uses, the goggles stay with a linked O4 aircraft at
+power-on, and radio.log records the goggles' and the battery's temperature.
+Source: https://github.com/Amelavnyt/tinkerglass-mod-analog

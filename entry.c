@@ -127,6 +127,15 @@ static service_act_t decide_service(const char *last, int ours, int flying, cons
     return c.mode && c.locked ? S_RESUME : S_START;   /* without a command it puts the radio back */
 }
 
+/* The UI starts and analog was on last (`was`): it comes back, unless this boot's radio has never been ours (`ours`: the
+ * goggles were switched on) and an O4 aircraft has linked meanwhile (`linked`): then they stay with it, digital, and
+ * a press on Analog switches. After a crash of the UI in this boot the radio was ours (analog_view stops with the UI):
+ * the picture comes back, whatever DJI's UI says about an aircraft. */
+static int resume_wanted(int was, int ours, int linked)
+{
+    return was && (ours || !linked);
+}
+
 /* The service will want the screen: for a picture, or a search that ends in one. Not to put the radio back */
 static int wants_screen(service_act_t act, const char *last)
 {
@@ -386,12 +395,20 @@ static int clean_exit_ack(const char *status, int changed)
     return changed && (works(status) || !strncmp(status, "state=digital\n", 14));
 }
 
+/* A service took the radio in this boot (the `radio` file names it) */
+static int radio_ours(void)
+{
+    char boot[64], mark[64];
+    return read_file(g_radio, mark, sizeof mark) > 0 &&
+           read_file("/proc/sys/kernel/random/boot_id", boot, sizeof boot) > 0 && !strcmp(mark, boot);
+}
+
 static void service_step(void)
 {
     static char text[65536], conf[8192], status[512];
     static int quiet, starts, have_st;
     static struct stat started_st;
-    char last[96], boot[64], mark[64], line[64];
+    char last[96], line[64];
     if (quiet > 0) { quiet--; return; }
     if (starts && !service_runs() && have_st && status_changed(g_status, &started_st) &&
         read_file(g_status, status, sizeof status) > 0 && clean_exit_ack(status, 1)) {
@@ -399,8 +416,7 @@ static void service_step(void)
         have_st = 0;
     }
     int cmd = read_file(g_cmd, text, sizeof text) > 0;
-    int ours = read_file(g_radio, mark, sizeof mark) > 0 &&
-               read_file("/proc/sys/kernel/random/boot_id", boot, sizeof boot) > 0 && !strcmp(mark, boot);
+    int ours = radio_ours();
     if (!cmd && !ours) return;
     if (service_runs()) {
         if (starts && read_file(g_status, status, sizeof status) > 0 && works(status)) {
@@ -510,7 +526,15 @@ static void service_resume(void)
     econf_t c;
     if (service_runs()) return;
     unlink(g_cmd);
-    if (!was_analog(&c)) return;
+    const int was = was_analog(&c);
+    if (was && !resume_wanted(was, radio_ours(), stock_ui_linked())) {
+        g_coming = 0;
+        if (conf_set_mode(g_conf, "0") != 0) TG_LOG(H, TG_WARN, "analog.conf could not be set to digital");
+        TG_LOG(H, TG_INFO, "analog was on last, but an O4 aircraft is linked: the goggles stay digital");
+        stock_ui_refuse_later("An O4 aircraft is linked, so the goggles stay with it. Select Analog to switch");
+        return;
+    }
+    if (!was) return;
     tune_cmd(line, sizeof line, &c);
     if (cmd_append(g_cmd, line) == 0) TG_LOG(H, TG_INFO, "analog was on last: %s", line);
 }
@@ -600,6 +624,7 @@ void test_no_signal(const char *status, char *out, size_t n) { no_signal(status,
 entry_act_t test_decide(const char *conf, int flying, long age) { return decide(conf, flying, age); }
 service_act_t test_service(const char *cmds, int ours, int flying, const char *conf) { char l[96]; last_line(cmds, l, sizeof l); return decide_service(l, ours, flying, conf); }
 int test_wants_screen(const char *cmds, int ours, const char *conf) { char l[96]; last_line(cmds, l, sizeof l); return wants_screen(decide_service(l, ours, 0, conf), l); }
+int test_resume(int was, int ours, int linked) { return resume_wanted(was, ours, linked); }
 int test_works(const char *status) { return works(status); }
 int test_clean_exit_ack(const char *status, int changed) { return clean_exit_ack(status, changed); }
 int test_set_mode(const char *path, const char *value) { return conf_set_mode(path, value); }

@@ -76,7 +76,10 @@ In More > tinkerglass > Mods > Analog FPV (or `tg config analog key=value`):
 | `cp_offload` | on | All four antennas: the radio's idle second core (CP, `hook/cp_hook.c`) combines them instead of the goggles, and sends the combined I/Q (31 MB/s instead of 123 MB/s). The goggles still run `channel_filter` and take the phase. Without that core the goggles combine as before. The picture starts again within a second when it changes. |
 
 Every picture also writes `radio.log` beside `analog.status`: every 10 s the fields, sync, noise, the weak-picture level (`weak`, 0 off), signal, gain and
-the samples lost to the ring and to pauses, and each break of the stream with how long it was silent.
+the samples lost to the ring and to pauses, and each break of the stream with how long it was silent. After each
+of those lines comes the temperature, as far as the goggles tell it: their hottest kernel thermal zone and its name
+(`/sys/class/thermal`, read only) and the battery pack's, from its report in dji_sys' log (`temperature:250` is 25.0 C).
+Which zones this build has, and whether the hottest is the SoC, was not looked at on the goggles.
 
 ### Gain
 
@@ -266,6 +269,10 @@ ANALOG row stays after DJI's rows, with a copy of the first aircraft tile that i
 ## Safety
 
 - **The mod only receives.** The hook has no command to transmit and refuses writes to the transmitter's registers.
+  Its write command writes only the radio RAM words the program uses, with the values it uses
+  ([view/radio_writes.h](view/radio_writes.h): the search's channels, the gain bytes of its gain tables, the DC
+  correction, the search's branch and state); anything else in a request is skipped. `test/radio_writes.test.ts` sends
+  every message `view/radio.c` builds through that check.
   Whether DJI's firmware sends anything by itself while it searches for an aircraft was not measured.
 - **The 2.4 GHz link to DJI's remotes is off while analog is on** ([view/gfsk.c](view/gfsk.c)). It is a module of its
   own that hops over its channels without a remote too. Its DJI service is stopped and the module put to sleep the way
@@ -280,7 +287,16 @@ ANALOG row stays after DJI's rows, with a copy of the first aircraft tile that i
 - **O4 gets its own radio back.** The channel table is changed only while analog is on: every way out of analog restarts
   the radio with DJI's firmware and tables. If the service and the modded UI are both killed at once, a power cycle does.
 - **DJI's radio firmware stays as it is.** The hook is only ever in the radio's RAM and is loaded anew each time analog
-  starts. With the mod installed and boot start on, the goggles come back in the mode used last, analog included.
+  starts. With the mod installed and boot start on, the goggles come back in the mode used last, analog included,
+  5 s after DJI's UI starts. If an O4 aircraft has linked by then, they stay with it (digital, the channel still
+  remembered) and say so; Analog in Select Aircraft switches. After a crash of DJI's UI in the same boot, analog
+  comes back regardless (its radio was ours, so no O4 link can be there).
+- **A restart of DJI's UI blanks the picture.** When DJI's UI crashes, or the session starts it anew (a setting that is
+  not live changed on the goggles, a restart or an install from a host), `tgd` stops the mods' programs with it,
+  analog_view included ([session.c](https://github.com/tinkerglass-org/tinkerglass/blob/main/device/runtime/tgd/session.c)):
+  the picture is gone until analog resumes, 5 s after the new UI is up. After 3 crashes within 120 s the stock UI takes
+  over and analog stays off until a power cycle. In flight, change only live settings, and do not restart or install.
+  The radio's emissions in analog (DJI's search included) were not measured with a spectrum analyser.
 - **Known firmware only.** The UI's build number, every pointer that is replaced, and the radio firmware's words that
   are about to change are compared first. If one differs, it is left alone.
 - **The panel gets its timing back.** Analog changes its blanking only, for 59.94 or 50 Hz, with DJI's own calls, and goes back to
@@ -349,6 +365,7 @@ The order does not mean roles; everyone here made the mod better.
 - [Zuim](https://github.com/zuim): the display code, from PC Display; working together with Aircraft list; the channel list from the Status menu
 - [stv0g](https://github.com/stv0g): key hints drawn as keycaps, safer file writing
 - [FelipeCris](https://github.com/FelipeCris): proposed automatic colour control, PAL line averaging and the strided input in OpenDJI PR 6; written anew here
+- [Amelavnyt](https://github.com/Amelavnyt): the radio hook's write allow-list, staying with a linked O4 aircraft at power-on, the temperatures in radio.log (0.7.0, [source](https://github.com/Amelavnyt/tinkerglass-mod-analog))
 
 Thank you also to everyone who tested the mod, reported problems and shared ideas.
 

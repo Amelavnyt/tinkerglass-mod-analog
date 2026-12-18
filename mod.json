@@ -3,7 +3,7 @@
   "sdk": "^1.0.0",
   "id": "analog",
   "name": "Analog FPV",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "summary": "Analog 5.8 GHz video, received by the goggles' own radio.",
   "description": "Analog video via the goggles' own O4 radio, no receiver module. Combines all four antennas (maximum-ratio combining) for a steadier picture on weak links. Band search lists active channels. Adds ANALOG to the Select Aircraft menu. Stable: Goggles 3, firmware 01.00.1600 only.",
   "authors": [
@@ -22,11 +22,15 @@
     {
       "name": "contributors",
       "website": "https://github.com/tinkerglass-org/tinkerglass-mod-analog/blob/main/README.md#credits"
+    },
+    {
+      "name": "Amelavnyt",
+      "github": "https://github.com/Amelavnyt"
     }
   ],
   "license": "AGPL-3.0-or-later",
   "links": {
-    "source": "https://github.com/tinkerglass-org/tinkerglass-mod-analog",
+    "source": "https://github.com/Amelavnyt/tinkerglass-mod-analog",
     "issues": "https://github.com/tinkerglass-org/tinkerglass-mod-analog/issues"
   },
   "platforms": {
