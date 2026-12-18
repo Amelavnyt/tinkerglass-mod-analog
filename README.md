@@ -365,6 +365,7 @@ The order does not mean roles; everyone here made the mod better.
 - [Zuim](https://github.com/zuim): the display code, from PC Display; working together with Aircraft list; the channel list from the Status menu
 - [stv0g](https://github.com/stv0g): key hints drawn as keycaps, safer file writing
 - [FelipeCris](https://github.com/FelipeCris): proposed automatic colour control, PAL line averaging and the strided input in OpenDJI PR 6; written anew here
+- [Amelavnyt](https://github.com/Amelavnyt): the radio hook's write allow-list, staying with a linked O4 aircraft at power-on, the temperatures in radio.log (0.7.0, [source](https://github.com/Amelavnyt/tinkerglass-mod-analog))
 
 Thank you also to everyone who tested the mod, reported problems and shared ideas.
 
